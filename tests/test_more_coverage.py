@@ -10,13 +10,42 @@ from fastapi import UploadFile
 @pytest.mark.asyncio
 async def test_mineru_client_success():
     client = MinerUClient()
-    mock_response = AsyncMock(spec=Response)
-    mock_response.json.return_value = {"markdown": "test"}
-    mock_response.raise_for_status.return_value = None
     
-    with patch("httpx.AsyncClient.post", return_value=mock_response):
-        result = await client.extract_pdf(b"test", "test.pdf")
-        assert result == {"markdown": "test"}
+    # Mock des différentes réponses
+    post_resp = AsyncMock(spec=Response)
+    post_resp.json.return_value = {"code": 0, "data": {"batch_id": "123", "file_urls": ["http://upload"]}}
+    post_resp.raise_for_status.return_value = None
+
+    put_resp = AsyncMock(spec=Response)
+    put_resp.raise_for_status.return_value = None
+    
+    poll_resp = AsyncMock(spec=Response)
+    poll_resp.json.return_value = {"code": 0, "data": {"extract_result": [{"state": "done", "full_zip_url": "http://zip"}]}}
+    poll_resp.raise_for_status.return_value = None
+
+    import zipfile
+    import io
+    zip_buffer = io.BytesIO()
+    with zipfile.ZipFile(zip_buffer, "w") as zf:
+        zf.writestr("full.md", "test markdown")
+    
+    zip_resp = AsyncMock(spec=Response)
+    zip_resp.content = zip_buffer.getvalue()
+    zip_resp.raise_for_status.return_value = None
+
+    async def mock_post(*args, **kwargs): return post_resp
+    async def mock_put(*args, **kwargs): return put_resp
+    async def mock_get(url, *args, **kwargs):
+        if "extract-results" in url:
+            return poll_resp
+        return zip_resp
+
+    with patch("httpx.AsyncClient.post", side_effect=mock_post):
+        with patch("httpx.AsyncClient.put", side_effect=mock_put):
+            with patch("httpx.AsyncClient.get", side_effect=mock_get):
+                result = await client.extract_pdf(b"test", "test.pdf")
+                assert result["markdown"] == "test markdown"
+                assert result["metadata"]["batch_id"] == "123"
 
 @pytest.mark.asyncio
 async def test_mineru_client_http_error():

@@ -1,89 +1,99 @@
 import httpx
 from loguru import logger
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+import tempfile
+import os
+from mineru_kie_sdk import MineruKIEClient
 from app.core.config import settings
 from app.core.exceptions import ExternalServiceError
 
 class MinerUClient:
     """
-    Client pour interagir avec l'API MinerU.
-    Gère l'authentification, les retentatives (retry logic), et les timeouts.
+    Client pour interagir avec l'API MinerU via le SDK officiel.
     """
     
     def __init__(self):
-        self.api_url = settings.MINERU_API_URL
+        # Utilisation de la clé d'API (pipeline_id) pour initialiser le SDK
         self.api_key = settings.MINERU_API_KEY
-        self.timeout = httpx.Timeout(settings.MINERU_TIMEOUT)
+        # On peut surcharger l'URL si elle est définie, sinon le SDK utilise l'URL par défaut
+        base_url = settings.MINERU_API_URL
+        # On s'assure que l'URL a le bon format pour le SDK (sans le /extract final si présent)
+        if base_url.endswith('/extract'):
+            base_url = base_url.replace('/extract', '')
+            
+        try:
+            self.client = MineruKIEClient(
+                pipeline_id=self.api_key,
+                base_url=base_url,
+                timeout=settings.MINERU_TIMEOUT
+            )
+            logger.info(f"MinerU KIE SDK initialisé avec base_url: {base_url}")
+        except Exception as e:
+            logger.error(f"Erreur lors de l'initialisation du SDK MinerU: {str(e)}")
+            self.client = None
 
     async def extract_pdf(self, file_content: bytes, filename: str) -> dict:
         """
-        Wrapper pour l'appel avec retentatives afin de capturer et formater
-        les exceptions persistantes.
+        Envoie le fichier PDF à l'API MinerU via le SDK et retourne le résultat.
+        Le SDK gère l'upload et le polling pour récupérer les résultats.
         """
-        try:
-            return await self._extract_pdf_with_retry(file_content, filename)
-        except httpx.HTTPStatusError as e:
-            logger.error(f"Erreur HTTP persistante {e.response.status_code} de MinerU: {e.response.text}")
-            raise ExternalServiceError(f"Erreur de l'API MinerU (HTTP {e.response.status_code}): {e.response.text}")
-        except httpx.RequestError as e:
-            logger.error(f"Erreur réseau persistante vers MinerU: {str(e)}")
-            raise ExternalServiceError(f"Impossible de se connecter à l'API MinerU: {str(e)}")
-        except ExternalServiceError:
-            raise
-        except Exception as e:
-            logger.error(f"Erreur inattendue après retentatives: {str(e)}")
-            raise ExternalServiceError(f"Erreur inattendue: {str(e)}")
-
-    @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=2, max=10),
-        retry=retry_if_exception_type((httpx.RequestError, httpx.HTTPStatusError)),
-        reraise=True
-    )
-    async def _extract_pdf_with_retry(self, file_content: bytes, filename: str) -> dict:
-        """
-        Envoie le fichier PDF à l'API MinerU et retourne le résultat de l'extraction.
-        Effectue jusqu'à 3 tentatives en cas d'erreur réseau ou HTTP 5xx.
-        """
-        headers = {
-            "Authorization": f"Bearer {self.api_key}"
-        }
+        if not self.client:
+            raise ExternalServiceError("Le client MinerU n'a pas pu être initialisé.")
+            
+        logger.info(f"Extraction du fichier {filename} via MinerU SDK...")
         
-        files = {
-            "file": (filename, file_content, "application/pdf")
-        }
-
-        logger.info(f"Envoi du fichier {filename} à l'API MinerU ({self.api_url})...")
-        
+        # Le SDK nécessite un chemin de fichier physique, on doit donc créer un fichier temporaire
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as temp_file:
+            temp_path = temp_file.name
+            temp_file.write(file_content)
+            
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(
-                    self.api_url,
-                    headers=headers,
-                    files=files
-                )
+            # 1. Upload du fichier
+            logger.debug(f"Upload du fichier {filename}...")
+            file_ids = self.client.upload_file(temp_path)
+            
+            if not file_ids:
+                raise ExternalServiceError("Échec de l'upload: aucun file_id retourné.")
                 
-                # Lever une exception pour les codes d'erreur HTTP (4xx, 5xx)
-                response.raise_for_status()
+            # 2. Récupération des résultats (le SDK gère le polling)
+            logger.debug(f"Attente des résultats pour les file_ids: {file_ids}...")
+            # timeout et poll_interval peuvent être ajustés si nécessaire
+            results = self.client.get_result(
+                file_ids=file_ids, 
+                timeout=300, 
+                poll_interval=10
+            )
+            
+            if not results:
+                raise ExternalServiceError("Aucun résultat retourné par l'API.")
                 
-                data = response.json()
-                logger.info(f"Extraction réussie pour {filename} via MinerU.")
-                return data
+            # Extraire le résultat du premier fichier (on n'en envoie qu'un seul)
+            file_id = str(file_ids[0])
+            if file_id not in results or results[file_id] is None:
+                raise ExternalServiceError(f"Le traitement a échoué ou a expiré pour le fichier {filename}.")
                 
-        except httpx.HTTPStatusError as e:
-            status_code = e.response.status_code
-            logger.error(f"Erreur HTTP {status_code} de MinerU: {e.response.text}")
-            if status_code >= 500:
-                raise  # Laisse Tenacity réessayer
-            else:
-                raise ExternalServiceError(f"Erreur de l'API MinerU (HTTP {status_code}): {e.response.text}")
-                
-        except httpx.RequestError as e:
-            logger.error(f"Erreur de requête vers MinerU: {str(e)}")
-            raise  # Laisse Tenacity réessayer
+            result_data = results[file_id]
+            logger.info(f"Extraction réussie pour {filename} via MinerU SDK.")
+            
+            # Formater le résultat pour correspondre aux attentes du reste de l'application
+            # Le SDK retourne un format spécifique, on s'assure d'avoir au moins le markdown
+            formatted_result = {
+                "markdown": result_data.get("markdown", ""),
+                "metadata": {
+                    "file_id": file_id,
+                    "status": result_data.get("status"),
+                    "raw_data": result_data
+                }
+            }
+            
+            return formatted_result
             
         except Exception as e:
-            logger.error(f"Erreur inattendue lors de la communication avec MinerU: {str(e)}")
-            raise ExternalServiceError(f"Erreur inattendue: {str(e)}")
+            logger.error(f"Erreur lors de l'utilisation du SDK MinerU: {str(e)}")
+            raise ExternalServiceError(f"Erreur de l'API MinerU: {str(e)}")
+            
+        finally:
+            # Nettoyage du fichier temporaire
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
 
 mineru_client = MinerUClient()

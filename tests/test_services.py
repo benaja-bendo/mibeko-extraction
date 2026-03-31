@@ -16,24 +16,42 @@ def test_markdown_cleaner():
     assert "\n\n\n" not in cleaned # Multiples lignes réduites
 
 def test_json_transformer():
-    md = "# Section 1\nContenu 1\n## Section 1.1\nContenu 1.1\n# Section 2\nContenu 2"
+    md = """Loi n° 2025-156 du 10 janvier 2025 relative au test
+
+# TITRE Ier : Dispositions générales
+
+Article 1er.
+Contenu 1
+
+Fait à Brazzaville, le 10 janvier 2025
+
+Le Président de la République,
+Denis SASSOU N'GUESSO"""
     metadata = {"page_count": 5, "confidence_score": 0.9}
     
     result = json_transformer.transform(md, "test_doc", metadata)
     
-    assert result.title == "test_doc"
+    assert result.id == "test_doc"
+    assert result.source_file == "test_doc.pdf"
     assert result.metadata.page_count == 5
     assert result.metadata.confidence_score == 0.9
-    assert len(result.sections) == 3
+    assert len(result.textes) == 1
     
-    assert result.sections[0].heading == "Section 1"
-    assert result.sections[0].level == 1
-    assert result.sections[0].content == "Contenu 1"
+    texte = result.textes[0]
+    assert texte.numero_texte == "Loi n° 2025-156"
+    assert texte.date_publication == "2025-01-10"
+    assert texte.intitule_long == "relative au test"
+    assert len(texte.contenu) == 1
     
-    assert result.sections[1].heading == "Section 1.1"
-    assert result.sections[1].level == 2
+    titre = texte.contenu[0]
+    assert titre.type == "Titre"
+    assert titre.intitule == "TITRE Ier : Dispositions générales"
     
-    assert result.sections[2].heading == "Section 2"
+    assert len(titre.elements) == 1
+    article = titre.elements[0]
+    assert article.type == "Article"
+    assert article.numero == "1er"
+    assert article.texte[0].content == "Contenu 1"
 
 @pytest.mark.asyncio
 async def test_security_validate_file_invalid_extension():

@@ -27,10 +27,10 @@ curl -X GET "http://localhost:8000/api/v1/health" \
 Ceci est la requête principale. Elle utilise le fichier PDF que vous avez placé dans `data/pdf/`.
 
 ```bash
-curl -X POST "http://localhost:8000/api/v1/extract/pdf" \
+curl -X POST "http://localhost:8001/api/v1/extract/pdf" \
      -H "Accept: application/json" \
      -H "Content-Type: multipart/form-data" \
-     -F "file=@data/pdf/congo-jo-2025-28.pdf;type=application/pdf"
+     -F "file=@congo-jo-2025-28.pdf;type=application/pdf"
 ```
 
 *Note : L'API MinerU externe (configurée dans votre `.env`) sera appelée lors de cette requête.*

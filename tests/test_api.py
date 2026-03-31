@@ -18,10 +18,11 @@ async def test_extract_pdf_success(client, mock_mineru_success, mock_clamav):
     
     assert response.status_code == 200
     data = response.json()
-    assert data["title"] == "test_doc"
+    assert data["id"] == "test_doc"
+    assert data["source_file"] == "test_doc.pdf"
     assert data["metadata"]["page_count"] == 2
-    assert len(data["sections"]) == 2
-    assert data["sections"][0]["heading"] == "Titre de test"
+    assert len(data["textes"]) == 1
+    assert data["textes"][0]["numero_texte"] == "Loi n° 2025-156"
 
 @pytest.mark.asyncio
 async def test_extract_pdf_invalid_file(client):

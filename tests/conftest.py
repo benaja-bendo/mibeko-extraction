@@ -13,7 +13,17 @@ def client():
 def mock_mineru_success():
     with patch.object(MinerUClient, 'extract_pdf') as mock:
         mock.return_value = {
-            "markdown": "# Titre de test\n\nCeci est un test.\n\n## Sous-titre\n\nContenu du sous-titre.",
+            "markdown": """Loi n° 2025-156 du 10 janvier 2025 relative au test
+
+# TITRE Ier : Dispositions générales
+
+Article 1er.
+Ceci est un test.
+
+Fait à Brazzaville, le 10 janvier 2025
+
+Le Président de la République,
+Denis SASSOU N'GUESSO""",
             "metadata": {
                 "page_count": 2,
                 "confidence_score": 0.95

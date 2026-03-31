@@ -19,6 +19,33 @@ class MarkdownCleaner:
         text = re.sub(r'(?i)\bpage\s+\d+\s+(?:of|sur)\s+\d+\b', '', text)
         text = re.sub(r'^\s*\d+/\d+\s*$', '', text, flags=re.MULTILINE)
         
+        # Nettoyer les blocs mathématiques LaTeX insérés par MinerU (ex: $\mathbf{n}^{\circ}$ pour n°)
+        def clean_latex_math(match):
+            inner = match.group(1)
+            # Remplacements spécifiques
+            inner = inner.replace(r'\circ', '°')
+            inner = inner.replace(r'\Omega', 'n')
+            inner = inner.replace(r'\rangle', '>')
+            
+            # Supprimer les commandes latex
+            inner = re.sub(r'\\[a-zA-Z]+', '', inner)
+            
+            # Supprimer les symboles de formatage mathématique et les antislashs restants
+            inner = re.sub(r'[\{\}\$\^\~_\\]', '', inner)
+            
+            # Supprimer les espaces superflus
+            inner = re.sub(r'\s+', '', inner)
+            
+            # Formater correctement "n°" suivi de chiffres
+            inner = re.sub(r'^n°(\d)', r'n° \1', inner)
+            
+            # Séparer "du" si présent
+            inner = inner.replace('du', ' du ')
+            
+            return inner
+            
+        text = re.sub(r'\$([^$]*)\$', clean_latex_math, text)
+        
         # Normaliser les listes (ex: "- " ou "* " ou "1. ")
         text = re.sub(r'^[\*\-]\s+', '- ', text, flags=re.MULTILINE)
         

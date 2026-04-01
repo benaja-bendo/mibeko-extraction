@@ -21,6 +21,22 @@ class Settings(BaseSettings):
     CLAMAV_HOST: str = "clamav"
     CLAMAV_PORT: int = 3310
     CLAMAV_ENABLED: bool = False
+    
+    # RabbitMQ Configuration
+    RABBITMQ_HOST: str = "rabbitmq"
+    RABBITMQ_PORT: int = 5672
+    RABBITMQ_USER: str = "guest"
+    RABBITMQ_PASS: str = "guest"
+    RABBITMQ_QUEUE_TASKS: str = "pdf_extraction_tasks"
+    RABBITMQ_QUEUE_STATUS: str = "pdf_extraction_status"
+
+    # MinIO Configuration
+    MINIO_ENDPOINT: str = "minio:9000"
+    MINIO_ACCESS_KEY: str = "minioadmin"
+    MINIO_SECRET_KEY: str = "minioadmin"
+    MINIO_SECURE: bool = False
+    MINIO_BUCKET_SOURCE: str = "pdfs"
+    MINIO_BUCKET_DEST: str = "extractions"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=True)
 

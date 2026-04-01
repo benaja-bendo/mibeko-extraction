@@ -1,4 +1,3 @@
-version: '3.8'
 
 services:
   api:
@@ -17,6 +16,24 @@ services:
       - .env
     depends_on:
       - clamav
+      - rabbitmq
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mibeko-extraction-worker
+    command: python -m app.worker
+    environment:
+      - CLAMAV_HOST=clamav
+      - CLAMAV_PORT=3310
+      - CLAMAV_ENABLED=true
+    env_file:
+      - .env
+    depends_on:
+      - rabbitmq
+      - clamav
     restart: unless-stopped
 
   clamav:
@@ -25,3 +42,18 @@ services:
     ports:
       - "3310:3310"
     restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: "guest"
+      RABBITMQ_DEFAULT_PASS: "guest"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+volumes:
+  rabbitmq_data:

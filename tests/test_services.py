@@ -40,7 +40,7 @@ Denis SASSOU N'GUESSO"""
     texte = result.textes[0]
     assert texte.numero_texte == "Loi n° 2025-156"
     assert texte.date_publication == "2025-01-10"
-    assert texte.intitule_long == "relative au test"
+    assert texte.intitule_long == "Relative au test"
     assert len(texte.contenu) == 1
     
     titre = texte.contenu[0]

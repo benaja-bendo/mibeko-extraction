@@ -127,8 +127,9 @@ class JSONTransformer:
         if 'LOI' in title_upper: return 'LOI'
         if 'DECRET' in title_upper or 'DÉCRET' in title_upper: return 'DECRET'
         if 'ARRETE' in title_upper or 'ARRÊTÉ' in title_upper or 'ARRETÉ' in title_upper: return 'ARRETE'
+        if 'CONSTITUTION' in title_upper: return 'CONSTITUTION'
         
-        return None
+        return 'TEXTE'
     
     def normalize_date(self, date_str: str) -> Optional[str]:
         """Normalize date to ISO format (YYYY-MM-DD)"""
@@ -216,6 +217,11 @@ class JSONTransformer:
             content_text = '\n'.join(current_content).strip()
             if content_text:
                 texts.append((current_title, content_text))
+        
+        if not texts:
+            content_text = '\n'.join(relevant_lines).strip()
+            if content_text:
+                texts.append(("Document non classifié", content_text))
         
         return texts
     
@@ -413,12 +419,14 @@ class JSONTransformer:
         
         return signatures
     
-    def convert_text(self, title: str, content: str) -> Optional[DocumentJournalOfficiel]:
+    def convert_text(self, title: str, content: str, original_title: str = "") -> Optional[DocumentJournalOfficiel]:
         """Convert single legal text to schema-compliant DocumentJournalOfficiel"""
         type_texte = self.detect_texte_type(title)
-        if not type_texte:
-            return None
-        
+        if not type_texte or type_texte == 'TEXTE':
+            type_texte = self.detect_texte_type(original_title)
+            if not type_texte:
+                type_texte = 'TEXTE'
+            
         numero, date = self.extract_numero_date(title + '\n' + content[:300], type_texte)
         if not numero:
             # S'il n'y a pas de numéro, on génère un numéro à partir du titre ou on retourne None
@@ -432,11 +440,13 @@ class JSONTransformer:
             numero_texte = f"Décret n° {numero}" if numero else "Décret"
         elif type_texte == 'ARRETE':
             numero_texte = f"Arrêté n° {numero}" if numero else "Arrêté"
+        elif type_texte == 'CONSTITUTION':
+            numero_texte = "Constitution"
         else:
-            numero_texte = f"{type_texte} n° {numero}" if numero else type_texte
+            numero_texte = original_title if original_title else (f"{type_texte} n° {numero}" if numero else type_texte)
         
         # Nettoyer l'intitulé long pour enlever le type, le numéro et la date au début
-        intitule_long = title
+        intitule_long = title if title != "Document non classifié" else original_title
         prefix_pattern = r'^(?:Loi|Décret|Arrêté|Arrete|Arreté|Convention|Protocole|LOI|DECRET|ARRETE)\s+(?:n°|N°|No|n\s*°)?\s*[\d/-]*\s*(?:du|DU)?\s*(?:\d{1,2}\s+\w+\s+\d{4})?\s*(?:portant|fixant|relatif|relative|approuvant)?\s*'
         
         # On essaie d'abord d'enlever toute l'introduction (jusqu'à "portant", etc.)
@@ -474,7 +484,7 @@ class JSONTransformer:
         
         parsed_texts = []
         for text_title, text_content in texts_raw:
-            schema_obj = self.convert_text(text_title, text_content)
+            schema_obj = self.convert_text(text_title, text_content, title)
             if schema_obj:
                 parsed_texts.append(schema_obj)
         

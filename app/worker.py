@@ -57,8 +57,8 @@ async def process_task(task_id: str, filename: str):
         )
         
         # 4. Upload vers MinIO (bucket destination)
-        md_filename = f"{base_name}.md"
-        json_filename = f"{base_name}.json"
+        md_filename = f"documents/extractions/{base_name}.md"
+        json_filename = f"documents/jsons/{base_name}.json"
         
         # Upload Markdown
         minio_client.upload_result(

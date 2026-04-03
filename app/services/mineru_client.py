@@ -3,6 +3,8 @@ from loguru import logger
 import asyncio
 import zipfile
 import io
+import os
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 from app.core.config import settings
 from app.core.exceptions import ExternalServiceError
 
@@ -29,9 +31,16 @@ class MinerUClient:
         }
         logger.info(f"MinerU Client initialisé avec base_url: {self.base_url}")
 
-    async def extract_pdf(self, file_content: bytes, filename: str) -> dict:
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        retry=retry_if_exception_type((httpx.HTTPError, ExternalServiceError)),
+        reraise=True
+    )
+    async def extract_pdf(self, file_path_or_content, filename: str) -> dict:
         """
         Envoie le fichier PDF à l'API MinerU et retourne le résultat.
+        Accepte soit le contenu brut (bytes), soit un chemin de fichier local (str) pour le streaming.
         """
         if not self.api_key:
             raise ExternalServiceError("La clé API MinerU n'est pas configurée.")
@@ -55,8 +64,13 @@ class MinerUClient:
                 
                 # 2. Uploader le fichier
                 logger.debug(f"Upload du fichier {filename} vers l'URL signée...")
-                # Pas de headers spécifiques nécessaires pour le PUT
-                upload_resp = await client.put(upload_url, content=file_content)
+                if isinstance(file_path_or_content, str) and os.path.exists(file_path_or_content):
+                    # Mode streaming avec fichier temporaire local
+                    with open(file_path_or_content, "rb") as f:
+                        upload_resp = await client.put(upload_url, content=f)
+                else:
+                    # Mode bytes (en RAM)
+                    upload_resp = await client.put(upload_url, content=file_path_or_content)
                 upload_resp.raise_for_status()
                 
                 # 3. Polling du statut

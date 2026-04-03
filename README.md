@@ -73,6 +73,30 @@ La documentation Swagger est accessible sur `http://localhost:8000/api/v1/openap
    uvicorn app.main:app --reload
    ```
 
+## 🚀 Déploiement en Production (VPS)
+
+Ce projet inclut un pipeline CI/CD automatisé avec GitHub Actions (`.github/workflows/deploy-prod.yml`). 
+À chaque `push` sur la branche `main` (si les tests passent), le worker Docker est automatiquement buildé, poussé sur le GitHub Container Registry (GHCR), puis déployé sur le VPS via SSH.
+
+### Secrets GitHub requis
+Pour que le déploiement fonctionne, vous devez configurer les "Secrets" suivants dans les paramètres de votre dépôt GitHub (`Settings > Secrets and variables > Actions`) :
+
+| Nom du Secret | Description |
+|---|---|
+| `VPS_HOST` | L'adresse IP ou le domaine de votre VPS |
+| `VPS_USER` | L'utilisateur SSH (ex: `root` ou `deploy`) |
+| `VPS_KEY` | La clé privée SSH pour se connecter au VPS |
+| `VPS_PASSPHRASE` | (Optionnel) La passphrase de la clé SSH |
+| `MINERU_API_URL` | L'URL de l'API MinerU |
+| `MINERU_API_KEY` | Votre clé secrte MinerU |
+| `RABBITMQ_USER` | L'utilisateur RabbitMQ en production |
+| `RABBITMQ_PASSWORD` | Le mot de passe RabbitMQ en production |
+| `MINIO_ACCESS_KEY` | L'utilisateur root de MinIO |
+| `MINIO_SECRET_KEY` | Le mot de passe root de MinIO |
+| `GITHUB_TOKEN` | *(Généré automatiquement par GitHub Actions)* |
+
+Le déploiement utilise le fichier `.deploy/docker-compose.yml` qui connecte automatiquement le worker au réseau `proxy` de votre infrastructure (Traefik/RabbitMQ/MinIO).
+
 ## 🧪 Tests
 
 Pour exécuter la suite de tests et voir la couverture de code :

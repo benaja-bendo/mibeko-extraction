@@ -1,0 +1,13 @@
+services:
+  worker:
+    image: ghcr.io/${GITHUB_REPOSITORY}:latest
+    container_name: mibeko-extraction-worker
+    command: python -m app.worker
+    restart: unless-stopped
+    env_file: [.env]
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true

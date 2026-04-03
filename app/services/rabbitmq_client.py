@@ -22,15 +22,28 @@ class RabbitMQClient:
         self.channel = None
 
     def connect(self):
-        """Établit la connexion avec le serveur RabbitMQ et déclare les files d'attente."""
+        """Établit la connexion avec le serveur RabbitMQ et déclare les files d'attente avec DLQ."""
         try:
             self.connection = pika.BlockingConnection(self.parameters)
             self.channel = self.connection.channel()
             
-            # Déclarer les queues pour s'assurer qu'elles existent
-            self.channel.queue_declare(queue=settings.RABBITMQ_QUEUE_TASKS, durable=True)
+            # Déclarer l'exchange pour la Dead Letter Queue
+            dlx_name = f"{settings.RABBITMQ_QUEUE_TASKS}_dlx"
+            dlq_name = f"{settings.RABBITMQ_QUEUE_TASKS}_dlq"
+            
+            self.channel.exchange_declare(exchange=dlx_name, exchange_type='direct', durable=True)
+            self.channel.queue_declare(queue=dlq_name, durable=True)
+            self.channel.queue_bind(exchange=dlx_name, queue=dlq_name, routing_key='dead_letter')
+            
+            # Déclarer les queues principales avec configuration DLQ
+            tasks_args = {
+                'x-dead-letter-exchange': dlx_name,
+                'x-dead-letter-routing-key': 'dead_letter'
+            }
+            self.channel.queue_declare(queue=settings.RABBITMQ_QUEUE_TASKS, durable=True, arguments=tasks_args)
             self.channel.queue_declare(queue=settings.RABBITMQ_QUEUE_STATUS, durable=True)
-            logger.info("Connecté avec succès à RabbitMQ.")
+            
+            logger.info("Connecté avec succès à RabbitMQ (DLQ configurée).")
         except Exception as e:
             logger.error(f"Erreur de connexion à RabbitMQ: {e}")
             raise

@@ -58,6 +58,24 @@ class MinioClient:
             logger.error(f"Erreur inattendue lors du téléchargement de {object_name}: {e}")
             raise
 
+    def download_pdf_to_file(self, object_name: str, file_path: str) -> None:
+        """
+        Télécharge un fichier PDF depuis le bucket source de MinIO directement vers un fichier local.
+        Permet d'éviter de charger de gros fichiers en mémoire (OOM).
+        
+        :param object_name: Le nom du fichier dans MinIO
+        :param file_path: Le chemin local où sauvegarder le fichier
+        """
+        try:
+            self.client.fget_object(self.bucket_source, object_name, file_path)
+            logger.info(f"Fichier téléchargé avec succès depuis MinIO vers le disque: {object_name} -> {file_path}")
+        except S3Error as err:
+            logger.error(f"Erreur S3 lors du téléchargement de {object_name}: {err}")
+            raise
+        except Exception as e:
+            logger.error(f"Erreur inattendue lors du téléchargement de {object_name}: {e}")
+            raise
+
     def upload_result(self, object_name: str, content: bytes, content_type: str = "application/json"):
         """
         Upload un fichier résultat (JSON ou MD) vers le bucket destination de MinIO.

@@ -36,6 +36,10 @@ RUN chown -R appuser:appuser /app
 
 USER appuser
 
+# Healthcheck to verify if the container (worker or API) is responsive
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health') if 'uvicorn' in open('/proc/1/cmdline').read() else exit(0)" || exit 1
+
 # Expose port
 EXPOSE 8000
 

@@ -1,7 +1,10 @@
 import json
 import asyncio
 import os
+import tempfile
 import pika
+import signal
+import sys
 from loguru import logger
 from app.core.config import settings
 from app.services.minio_client import minio_client
@@ -33,13 +36,24 @@ async def process_task(task_id: str, filename: str):
     )
     
     try:
-        # 1. Télécharger le PDF depuis MinIO (bucket source)
+        # 1. Télécharger le PDF depuis MinIO (bucket source) en mode streaming
         logger.debug(f"Téléchargement du fichier {filename} depuis MinIO")
-        file_content = minio_client.download_pdf(filename)
         
-        # 2. Extraire via MinerU
-        logger.debug(f"Extraction via MinerU pour {filename}")
-        mineru_response = await mineru_client.extract_pdf(file_content, filename)
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
+            temp_path = tmp_file.name
+            
+        try:
+            minio_client.download_pdf_to_file(filename, temp_path)
+            
+            # 2. Extraire via MinerU en passant le chemin du fichier (streaming)
+            logger.debug(f"Extraction via MinerU pour {filename}")
+            mineru_response = await mineru_client.extract_pdf(temp_path, filename)
+            
+        finally:
+            # S'assurer de supprimer le fichier temporaire
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+                logger.debug(f"Fichier temporaire supprimé : {temp_path}")
         
         raw_markdown = mineru_response.get("markdown", "")
         metadata = mineru_response.get("metadata", {})
@@ -131,11 +145,21 @@ def on_message_callback(ch, method, properties, body):
         ch.basic_ack(delivery_tag=method.delivery_tag)
     except Exception as e:
         logger.error(f"Erreur inattendue dans le callback: {e}")
-        # En cas d'erreur inattendue, on remet le message dans la file ou on l'écarte (NACK sans requeue ici pour éviter les boucles)
+        # En cas d'erreur inattendue, on remet le message dans la file (DLQ via nack avec requeue=False)
         ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+
+def handle_sigterm(signum, frame):
+    """Gère le signal SIGTERM envoyé par Docker pour un arrêt propre."""
+    logger.info("Signal de terminaison reçu (SIGTERM/SIGINT). Arrêt propre du worker...")
+    rabbitmq_client.close()
+    sys.exit(0)
 
 def start_worker():
     """Démarre le worker qui écoute la file d'attente RabbitMQ en permanence."""
+    # Capture des signaux pour le graceful shutdown
+    signal.signal(signal.SIGTERM, handle_sigterm)
+    signal.signal(signal.SIGINT, handle_sigterm)
+    
     try:
         rabbitmq_client.connect()
         logger.info(f"Worker en attente de messages sur la queue '{settings.RABBITMQ_QUEUE_TASKS}'...")

@@ -67,7 +67,8 @@ class MinerUClient:
                 if isinstance(file_path_or_content, str) and os.path.exists(file_path_or_content):
                     # Mode streaming avec fichier temporaire local
                     with open(file_path_or_content, "rb") as f:
-                        upload_resp = await client.put(upload_url, content=f)
+                        file_data = f.read()
+                    upload_resp = await client.put(upload_url, content=file_data)
                 else:
                     # Mode bytes (en RAM)
                     upload_resp = await client.put(upload_url, content=file_path_or_content)

@@ -109,17 +109,17 @@ jobs:
             CLAMAV_PORT=3310
             CLAMAV_ENABLED=False
 
-            RABBITMQ_HOST=rabbitmq
+            RABBITMQ_HOST=rabbitmq-mibeko
             RABBITMQ_PORT=5672
-            RABBITMQ_USER=${{ secrets.RABBITMQ_USER }}
-            RABBITMQ_PASS=${{ secrets.RABBITMQ_PASSWORD }}
+            RABBITMQ_USER=${{ secrets.RABBITMQ_USER || 'guest' }}
+            RABBITMQ_PASS=${{ secrets.RABBITMQ_PASSWORD || 'guest' }}
 
             MINIO_ENDPOINT=minio:9000
             MINIO_ACCESS_KEY=${{ secrets.MINIO_ACCESS_KEY }}
             MINIO_SECRET_KEY=${{ secrets.MINIO_SECRET_KEY }}
             MINIO_SECURE=False
-            MINIO_BUCKET_SOURCE=pdfs
-            MINIO_BUCKET_DEST=extractions
+            MINIO_BUCKET_SOURCE=mibeko-documents
+            MINIO_BUCKET_DEST=mibeko-documents
             
             GITHUB_REPOSITORY=$REPO_LC
             EOF
